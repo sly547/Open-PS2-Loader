@@ -1,9 +1,9 @@
 #!/bin/bash
 
 ## Download lwNBD
-REPO_URL="https://github.com/bignaux/lwNBD.git"
+REPO_URL="https://github.com/547/lwNBD.git"
 REPO_FOLDER="modules/network/lwNBD"
-COMMIT="9777a10f840679ef89b1ec6a588e2d93803d7c37"
+COMMIT="12bb6cdc3e739f1f297acdf72cfccc85a08de8a4"
 if test ! -d "$REPO_FOLDER"; then
   git clone $REPO_URL "$REPO_FOLDER" || { exit 1; }
   (cd $REPO_FOLDER && git checkout "$COMMIT" && cd -) || { exit 1; }
