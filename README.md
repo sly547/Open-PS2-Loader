@@ -281,6 +281,10 @@ List available export:
 nbd-client -l 192.168.1.45
 ```
 
+For me it's broken. I think it was working one year ago. This tool has been worked on upstream; maybe there is a regression. TODO put error message here.
+
+To connect, I can try to pass `-N hdd0`. Maybe then it becomes stable. Maybe this client is broken.
+
 Connect:
 
 ```sh
@@ -296,11 +300,37 @@ nbd-client -d /dev/nbd1
 You'll generally need sudo to run these commands in root or
 add your user to the right group (usually `disk`).
 
+### qemu-nbd
+
+Also uses the Linux kernel module. Unlike nbd-client it seems to work.
+
+```sh
+modprobe nbd
+# this fails - it needs an export name!
+qemu-nbd --connect=/dev/nbd0 --format=raw nbd://192.168.1.45:10809
+# list exports
+qemu-nbd --list --bind 192.168.1.45 --port 10809
+# specify the export name to connect
+qemu-nbd --connect=/dev/nbd0 --format=raw nbd://192.168.1.45:10809/hdd0
+# look around
+lsblk -f /dev/nbd0
+# mount as read-only, just for testing
+mkdir -p /mnt/ps2
+mount -t exfat -oro,uid=1000,gid=1000 /dev/nbd0p1 /mnt/ps2
+
+# disconnect
+umount /mnt/ps2
+qemu-nbd --disconnect /dev/nbd0
+modprobe -r nbd
+```
+
+It works, but doing multiple things at once (copy a file to the HDD and browse the HDD contents with a file explorer) seems to crash or deadlock the NBD server.
+
 ### nbdfuse
 
 Supported: Linux, Windows with WSL2
 
-List available export:
+List available export (broken for me):
 
 ```sh
 nbdinfo --list nbd://192.168.1.45
@@ -312,6 +342,8 @@ Connect:
 mkdir ps2
 nbdfuse ps2/ nbd://192.168.1.45 &
 ```
+
+And now there is a file `ps2/nbd` that is NOT intended to be loop-mounted. It can be opened in a hex editor or maybe `fdisk`, but seems to be useless for copying files into a file system on the HDD.
 
 Disconnect:
 
@@ -325,6 +357,8 @@ Supported: Windows
 
 [WNBD client](https://cloudbase.it/ceph-for-windows/).
 Install, reboot, open elevated (with Administrator rights) [PowerShell](https://docs.microsoft.com/en-us/powershell/scripting/windows-powershell/starting-windows-powershell?view=powershell-7.1#how-to-start-windows-powershell-on-earlier-versions-of-windows)
+
+For me the installation failed. I was using Windows 10 LTSC on a a physical PC (not a VM) with a remote desktop session.
 
 Connect:
 
