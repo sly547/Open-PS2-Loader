@@ -275,16 +275,42 @@ Supported: Linux, [Windows with WSL and custom kernel](https://github.com/micros
 nbd-client requires nbd kernel support. If it isn't loaded,
 `sudo modprobe nbd` will do.
 
+This client seems unreliable compared to qemu-nbd. I think it was working one year ago, then I came back and nothing worked until I upgraded to the latest upstream version (2026-11-25).
+
 List available export:
 
 ```sh
 nbd-client -l 192.168.1.45
 ```
 
+Example output:
+
+```
+Negotiation: ..
+hdd0: PlayStation 2 HDD via ATAD
+mc1: PlayStation 2 MemoryCard via MCMAN
+ram: IOP main RAM
+bios: BIOS (rom0)
+```
+
+I think it failed in November, and now 2026-12-21 I can't reproduce any issues.
+
 Connect:
 
 ```sh
-nbd-client 192.168.1.45 /dev/nbd1
+nbd-client -N hdd0 192.168.1.45 /dev/nbd1
+```
+
+Passing `-N hdd0` seems to be optional.
+
+The default I/O queue parameters might be way too high for a reliable operation. These seem to work alight:
+
+```sh
+echo 1 | tee /sys/block/nbd1/queue/nr_requests
+echo 128 | tee /sys/block/nbd1/queue/max_sectors_kb
+
+# observe
+iostat -dx 1 nbd1
 ```
 
 Disconnect:
@@ -296,15 +322,41 @@ nbd-client -d /dev/nbd1
 You'll generally need sudo to run these commands in root or
 add your user to the right group (usually `disk`).
 
+### qemu-nbd
+
+It also uses the `nbd` Linux kernel module. Unlike `nbd-client` it seems to work reliably. The same I/O queue parameter considerations apply as for `nbd-client`.
+
+```sh
+modprobe nbd
+# this fails - it needs the name an "export" that is served by OPL
+qemu-nbd --connect=/dev/nbd1 --format=raw nbd://192.168.1.45:10809
+# list exports (for me it returns: hdd0, mc0, ram, bios)
+qemu-nbd --list --bind 192.168.1.45 --port 10809
+# specify 'hdd0' as the export name to connect to
+qemu-nbd --connect=/dev/nbd1 --format=raw nbd://192.168.1.45:10809/hdd0
+# look around
+lsblk -f /dev/nbd1
+# mount as read-only, just for testing
+mkdir -p /mnt/ps2
+mount -t exfat -oro,uid=1000,gid=1000 /dev/nbd1p1 /mnt/ps2
+
+# disconnect
+umount /mnt/ps2
+qemu-nbd --disconnect /dev/nbd1
+modprobe -r nbd
+```
+
 ### nbdfuse
 
 Supported: Linux, Windows with WSL2
 
-List available export:
+List available export (broken for me):
 
 ```sh
 nbdinfo --list nbd://192.168.1.45
 ```
+
+For me it just prints `nbdinfo: nbd_set_export_name: invalid state: READY: the handle must be newly created, or negotiating: Invalid argument` and then gets stuck until I hit Ctrl-C.
 
 Connect:
 
@@ -312,6 +364,8 @@ Connect:
 mkdir ps2
 nbdfuse ps2/ nbd://192.168.1.45 &
 ```
+
+And now there is a file `ps2/nbd` that is NOT intended to be loop-mounted. It can be opened in a hex editor or maybe `fdisk`, but seems to be useless for copying files into a file system on the HDD.
 
 Disconnect:
 
@@ -325,6 +379,8 @@ Supported: Windows
 
 [WNBD client](https://cloudbase.it/ceph-for-windows/).
 Install, reboot, open elevated (with Administrator rights) [PowerShell](https://docs.microsoft.com/en-us/powershell/scripting/windows-powershell/starting-windows-powershell?view=powershell-7.1#how-to-start-windows-powershell-on-earlier-versions-of-windows)
+
+For me the installation failed. I was using Windows 10 LTSC on a a physical PC (not a VM) with a remote desktop session.
 
 Connect:
 
